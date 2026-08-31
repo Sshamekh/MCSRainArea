@@ -1,0 +1,46 @@
+#!/bin/bash
+#PBS -A UCLB0017
+#PBS -q main
+#PBS -N infer_overpass_compare
+#PBS -o /glade/work/user/new_con/logs/infer_overpass_compare.log
+#PBS -e /glade/work/user/new_con/logs/infer_overpass_compare.err
+#PBS -l walltime=11:59:00
+#PBS -l select=1:ncpus=4:ngpus=1:mem=64GB
+
+cd $PBS_O_WORKDIR
+
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+
+module load conda
+conda init bash
+conda activate mcs_ml
+
+DATA=/glade/derecho/scratch/user/data_conv
+
+# Compares run27 (binary mask) vs run28 (3-valued mask) across every system
+# with real GPM observation (obs_frac >= 0.05), via 4 inference methods, ALL
+# now restricted/classified against the OFFICIAL tracking-algorithm system
+# mask (sys_mask_patches) rather than the Tb-based mcs_fp proxy used in the
+# earlier version of this script:
+#   1. true mask inference
+#   2. random mask (borrowed swath, source obs_frac >= 0.30 vs sys_mask_patches)
+#   3. true mask, chunked remainder (tilt-aligned slices, pixel-weighted combine)
+#   4. method-2 (borrowed) mask, chunked remainder
+# Methods 3/4 replace the previous 3-shift methods. Output goes to a NEW file
+# (infer_run27_run28_chunk_compare.parquet) so it can be compared against the
+# earlier infer_overpass_compare.parquet. The sys_mask_128.npy cache already
+# exists from the earlier run, so --build-sys-mask-cache is dropped here.
+python /glade/work/user/new_con/infer_overpass_compare.py \
+    --meta              $DATA/patch_metadata_v2_FIXED.parquet \
+    --obs-frac-min      0.05 \
+    --good-swath-min    0.30 \
+    --library-size      1000 \
+    --max-chunks        4 \
+    --close-iters       2 \
+    --min-chunk-px      15 \
+    --batch-size        256 \
+    --chunk-size        500 \
+    --checkpoint-every  5 \
+    --seed              42 \
+    --sys-mask-cache    $DATA/sys_mask_128.npy \
+    --out               $DATA/infer_run27_run28_chunk_compare.parquet

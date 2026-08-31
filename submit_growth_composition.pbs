@@ -1,0 +1,29 @@
+#!/bin/bash
+#PBS -A UCLB0017
+#PBS -q main
+#PBS -N growth_composition
+#PBS -o /glade/work/user/new_con/logs/growth_composition.log
+#PBS -e /glade/work/user/new_con/logs/growth_composition.err
+#PBS -l walltime=04:00:00
+#PBS -l select=1:ncpus=4:mem=128GB
+
+cd $PBS_O_WORKDIR
+
+module load conda
+conda init bash
+conda activate mcs_ml
+
+# Answers the co-author question: does whole-system composition at time t explain the
+# growth/decay of the 30-min segment t -> t+1, and is it less noisy than the GPM-swath route.
+#
+# YEARS is COLON-separated (commas break `qsub -v` parsing), same as the other submit scripts:
+#   qsub -v YEARS="2015" submit_growth_composition.pbs
+#   qsub -v YEARS="2014:2015:2016:2017:2018:2019:2020" submit_growth_composition.pbs
+#
+# Optional: SYSTEM=sys_mask|mcs_fp (default sys_mask, the tracking boundary),
+#           SIZE_MIN (default 10000 km^2), N_BOOT (default 500), FIGDIR (default growth_figs).
+# Memory is set high because all years of the full-track parquet are held at once; drop to
+# 64GB for a single year.
+
+jupyter nbconvert --to script growth_composition_analysis.ipynb --output run_growth_composition
+python run_growth_composition.py

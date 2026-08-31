@@ -1,0 +1,24 @@
+#!/bin/bash
+#PBS -A UCLB0017
+#PBS -q main
+#PBS -N comp_pers_areas
+#PBS -o /glade/work/user/new_con/logs/composition_persistence_areas.log
+#PBS -e /glade/work/user/new_con/logs/composition_persistence_areas.err
+#PBS -l walltime=02:00:00
+#PBS -l select=1:ncpus=4:mem=128GB
+
+cd $PBS_O_WORKDIR
+
+module load conda
+conda init bash
+conda activate mcs_ml
+
+# Convective -> stratiform conversion in AREA space (component area = fraction x A_km2, log10).
+# Companion to submit_composition_persistence{,_multivar}.pbs; writes into the same FIGDIR.
+#
+#   qsub -v YEARS="2014:2015:2016:2017:2018:2019:2020" submit_composition_persistence_areas.pbs
+#
+# Optional: SYSTEM, SIZE_MIN, N_BOOT (default 200), FIGDIR, MIN_BIN_STEPS,
+#           AREA_FLOOR (km^2 added before log10; default 20 ~ one 0.04 deg pixel).
+
+python composition_persistence_areas.py

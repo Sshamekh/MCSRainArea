@@ -1,0 +1,56 @@
+#!/bin/bash
+#PBS -A UCLB0017
+#PBS -q main
+#PBS -N train_run28
+#PBS -o /glade/work/user/new_con/logs/train_v11_run28.log
+#PBS -e /glade/work/user/new_con/logs/train_v11_run28.err
+#PBS -l walltime=11:59:00
+#PBS -l select=1:ncpus=4:ngpus=1:mem=64GB
+
+cd $PBS_O_WORKDIR
+
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+
+module load conda
+conda init bash
+conda activate mcs_ml
+
+DATA=/glade/derecho/scratch/user/data_conv
+
+# Same as run27 in every respect except the mask channel: 3-valued
+# (+1 swath&system, -1 swath&~system, 0 no-swath) instead of binary. Needs a
+# new lightweight cache (swath_raw_128.npy, raw GPM swath footprint ignoring
+# sys_mask) on top of the existing pixel_labels_128.npy — built once here via
+# --build-swath-cache; drop that flag on subsequent re-runs once the file
+# exists at $DATA/swath_raw_128.npy.
+#
+# Box acceptance also changed: a 16x16/32x32 box must contain >=1 swath&system
+# pixel (was >=80% of the box before); boxes that never find this within
+# max-retries draw a different random training sample instead of falling back
+# to the full swath, so they are never trained on. See mcs_ml_dataset.py.
+#
+# warm-start uses run27/best_model.pt (best validated run so far).
+python /glade/work/user/new_con/train_run28.py \
+    --channels 32 64 128 256 \
+    --lr 3e-4 \
+    --max-epochs 300 \
+    --batch-size 256 \
+    --patience 30 \
+    --lr-patience 10 \
+    --dropout 0.25 \
+    --weight-decay 1e-4 \
+    --ema-alpha 0.3 \
+    --num-workers 4 \
+    --obs-frac-min 0.05 \
+    --life-stage-filter-max 0.85 \
+    --conv-weight-scale 2.0 \
+    --grad-clip 1.0 \
+    --precip-cache    $DATA/precip_patches_128.npy \
+    --pixel-labels    $DATA/pixel_labels_128.npy   \
+    --swath-raw-cache $DATA/swath_raw_128.npy      \
+    --build-swath-cache                            \
+    --box-sizes     16 32                         \
+    --full-swath-prob 0.333                       \
+    --warm-start /glade/work/user/new_con/checkpoints/run27/best_model.pt \
+    --meta       $DATA/patch_metadata_v2_FIXED.parquet \
+    --run-name run28

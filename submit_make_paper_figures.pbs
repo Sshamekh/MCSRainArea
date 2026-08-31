@@ -1,0 +1,25 @@
+#!/bin/bash
+#PBS -A UCLB0017
+#PBS -q main
+#PBS -N make_paper_figures
+#PBS -o /glade/work/user/new_con/logs/make_paper_figures.log
+#PBS -e /glade/work/user/new_con/logs/make_paper_figures.err
+#PBS -l walltime=06:00:00
+#PBS -l select=1:ncpus=4:mem=64GB
+
+cd $PBS_O_WORKDIR
+
+module load conda
+conda init bash
+conda activate mcs_ml
+
+# YEARS is read from the environment by the notebook's config cell (falls back
+# to its in-notebook default if unset). Pass it via `qsub -v` as a COLON-separated
+# list — commas break `qsub -v` parsing (it treats commas as separators between
+# different -v assignments, which is why YEARS="[2014,2015,...]" fails with
+# "qsub: cannot send environment with the job"):
+#   qsub -v YEARS="2019" submit_make_paper_figures.pbs                          # single year
+#   qsub -v YEARS="2014:2015:2016:2017:2018:2019:2020" submit_make_paper_figures.pbs  # all years
+
+jupyter nbconvert --to script make_paper_figures.ipynb --output run_make_paper_figures
+python run_make_paper_figures.py

@@ -1,0 +1,28 @@
+#!/bin/bash
+#PBS -A UCLB0017
+#PBS -q main
+#PBS -N comp_persistence
+#PBS -o /glade/work/user/new_con/logs/composition_persistence.log
+#PBS -e /glade/work/user/new_con/logs/composition_persistence.err
+#PBS -l walltime=03:00:00
+#PBS -l select=1:ncpus=4:mem=128GB
+
+cd $PBS_O_WORKDIR
+
+module load conda
+conda init bash
+conda activate mcs_ml
+
+# Persistence of whole-system composition anomalies (is the MCS-to-MCS variability a storm
+# property or re-drawn at each stage?).  See composition_persistence.py docstring.
+#
+# YEARS is COLON-separated (commas break `qsub -v` parsing):
+#   qsub -v YEARS="2015" submit_composition_persistence.pbs
+#   qsub -v YEARS="2014:2015:2016:2017:2018:2019:2020" submit_composition_persistence.pbs
+#
+# Optional: SYSTEM=sys_mask|mcs_fp (default sys_mask), SIZE_MIN (default 10000 km^2),
+#           N_BOOT (default 1000; the cluster bootstrap on ~100k MCS x 1000 draws is the slow part,
+#           use N_BOOT=200 for a quick pass), FIGDIR (default persistence_figs),
+#           MIN_BIN_STEPS (default 1; set 2 to drop MCS-bin values built from a single time step).
+
+python composition_persistence.py

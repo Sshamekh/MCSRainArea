@@ -1,0 +1,52 @@
+#!/bin/bash
+#PBS -A UCLB0017
+#PBS -q main
+#PBS -N build_full_track_cache
+#PBS -o /glade/work/user/new_con/logs/build_full_track.log
+#PBS -e /glade/work/user/new_con/logs/build_full_track.err
+#PBS -l walltime=11:59:00
+#PBS -l select=1:ncpus=4:mem=64GB
+
+cd $PBS_O_WORKDIR
+
+module load conda
+conda init bash
+conda activate mcs_ml
+
+# ── data paths ───────────────────────────────────────────────────────────────
+RAW_DATA=/glade/derecho/scratch/user/data_mcs
+TB_DIR=$RAW_DATA
+IMERG_DIR=$RAW_DATA
+TRACKS=/glade/derecho/scratch/user/data_conv/mcs_tracks_full.parquet
+OUT_DIR=/glade/derecho/scratch/user/data_conv
+
+# Optional via `qsub -v`:
+#   YEAR=2015          process only this year (default: all years)
+#   SYS_MASK_ONLY=1    backfill ONLY sys_mask_full_128_{year}.npy (DCS_number) onto
+#                      an existing Tb/precip build — leaves those caches untouched.
+# Backfill the tracking-boundary mask for 2015:
+#   qsub -v YEAR=2015,SYS_MASK_ONLY=1 submit_build_full_track.pbs
+YEAR=${YEAR:-}
+SYS_MASK_ONLY=${SYS_MASK_ONLY:-}
+NO_META=${NO_META:-}
+# Full-lifecycle rebuild: AREA_MIN=0 PEAK_AREA_MIN=10000 keeps every timestep of any
+# system that ever reaches 10000 km^2 (incl. small birth/decay stages).
+AREA_MIN=${AREA_MIN:-10000}
+PEAK_AREA_MIN=${PEAK_AREA_MIN:-0}
+
+YEAR_FLAG=""; [ -n "$YEAR" ] && YEAR_FLAG="--year $YEAR"
+SMO_FLAG="";  [ -n "$SYS_MASK_ONLY" ] && SMO_FLAG="--sys-mask-only"
+NM_FLAG="";   [ -n "$NO_META" ] && NM_FLAG="--no-meta"
+
+echo "Build full-track cache  year=${YEAR:-all}  area_min=$AREA_MIN  peak_area_min=$PEAK_AREA_MIN  sys_mask_only=${SYS_MASK_ONLY:-0}"
+
+python /glade/work/user/new_con/build_full_track_cache.py \
+    --tracks        $TRACKS   \
+    --tb-dir        $TB_DIR   \
+    --imerg-dir     $IMERG_DIR \
+    --out-dir       $OUT_DIR  \
+    --area-min      $AREA_MIN \
+    --peak-area-min $PEAK_AREA_MIN \
+    --lifetime-min  6         \
+    --chunk         10000     \
+    $YEAR_FLAG $SMO_FLAG $NM_FLAG

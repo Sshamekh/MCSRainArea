@@ -1,0 +1,66 @@
+#!/bin/bash
+#PBS -A UCLB0017
+#PBS -q main
+#PBS -N infer_full_track_chunk
+#PBS -o /glade/work/user/new_con/logs/infer_full_track_chunk_2015_^array_index^.log
+#PBS -e /glade/work/user/new_con/logs/infer_full_track_chunk_2015_^array_index^.err
+# NOTE: -o/-e above are placeholders for year 2015. get_shard_plan.py prints
+# a qsub command with -o/-e overridden to include the correct YEAR — use that.
+#PBS -l walltime=11:59:00
+#PBS -l select=1:ncpus=4:ngpus=1:mem=64GB
+#PBS -J 1-20
+
+cd $PBS_O_WORKDIR
+
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+
+module load conda
+conda init bash
+conda activate mcs_ml
+
+# ── shard configuration ──────────────────────────────────────────────────────
+# Full-dataset run28 CHUNK inference (entire TOOCAN track, incl. systems with no
+# GPM overpass). Each system gets K=10 borrowed swaths from the deck; per swath
+# the observed piece + chunked remainder are inferred and combined; ensemble
+# mean+std (sensitivity to which swath) + all 10 per-mask preds are saved.
+# System reference = mcs_fp (Tb-based) everywhere — off-overpass systems have no
+# sys_mask cache. GPM-overlap systems additionally get ground truth + the
+# true-mask chunk prediction.
+#
+# K=10 chunk inference is heavier than v2's 3-shift ensemble, so SHARD_SIZE is
+# smaller here. Tune via get_shard_plan.py / qsub -v as for v2; the output base
+# name differs (full_track_chunk_predictions_${YEAR}_rows*.parquet).
+# SYSTEM selects the system footprint: mcs_fp (Tb<270K proxy) or sys_mask
+# (TOOCAN tracking boundary, needs sys_mask_full_128_${YEAR}.npy). Run the array
+# once per SYSTEM to compare them — outputs go to separate files
+# (full_track_chunk_predictions_${SYSTEM}_${YEAR}_rows*.parquet).
+#   qsub -v SYSTEM=mcs_fp,YEAR=2015,... -J 1-20 submit_infer_full_track_chunk.pbs
+#   qsub -v SYSTEM=sys_mask,YEAR=2015,... -J 1-20 submit_infer_full_track_chunk.pbs
+YEAR=${YEAR:-2015}
+SYSTEM=${SYSTEM:-mcs_fp}
+SHARD_SIZE=${SHARD_SIZE:-12500}
+N_SAMPLES=${N_SAMPLES:-249036}
+
+ROW_START=$(( (PBS_ARRAY_INDEX - 1) * SHARD_SIZE ))
+ROW_END=$(( ROW_START + SHARD_SIZE ))
+
+echo "Year=$YEAR  system=$SYSTEM  shard=$PBS_ARRAY_INDEX  rows [$ROW_START, $ROW_END)"
+
+# Re-running this exact command resumes from the last Step-E checkpoint
+# (full_track_chunk_predictions_${SYSTEM}_${YEAR}_rows*.parquet.checkpoint.npz)
+# if the previous attempt for this shard was killed by the walltime limit.
+python /glade/work/user/new_con/infer_full_track_chunk.py \
+    --year $YEAR \
+    --n-samples $N_SAMPLES \
+    --row-start $ROW_START \
+    --row-end   $ROW_END \
+    --run-name  run28 \
+    --system    $SYSTEM \
+    --K          10 \
+    --max-chunks 4 \
+    --close-iters 2 \
+    --min-chunk-px 15 \
+    --checkpoint-every 10
+
+# After all shards for a year finish, merge them (the merge helper globs the
+# per-shard parquets for a year — point it at the chunk base name).

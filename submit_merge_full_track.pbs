@@ -1,0 +1,22 @@
+#!/bin/bash
+#PBS -A UCLB0017
+#PBS -q main
+#PBS -N merge_full_track
+#PBS -o /glade/work/user/new_con/logs/merge_full_track.log
+#PBS -e /glade/work/user/new_con/logs/merge_full_track.err
+#PBS -l walltime=00:30:00
+#PBS -l select=1:ncpus=2:mem=32GB
+
+cd $PBS_O_WORKDIR
+
+module load conda
+conda init bash
+conda activate mcs_ml
+
+YEAR=${YEAR:?must pass -v YEAR=...}
+# BASE optional: set it (e.g. full_track_chunk_predictions_mcs_fp_2015) for the
+# chunk runs; if unset, merge_full_track_predictions.py uses its v2 default base.
+BASE=${BASE:-}
+BASE_FLAG=""; [ -n "$BASE" ] && BASE_FLAG="--base $BASE"
+
+python /glade/work/user/new_con/merge_full_track_predictions.py --year $YEAR $BASE_FLAG

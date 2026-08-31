@@ -1,0 +1,13 @@
+# Python 3.11. Versions below are those used for the published results;
+# nearby versions should work.
+numpy
+pandas
+pyarrow
+scipy
+matplotlib
+h5py
+netCDF4
+tqdm
+torch>=2.0            # training + inference (CUDA build on HPC)
+scikit-learn          # optional: nonlinear check in composition_persistence_multivar.py
+jupyter               # to run the .ipynb analyses
